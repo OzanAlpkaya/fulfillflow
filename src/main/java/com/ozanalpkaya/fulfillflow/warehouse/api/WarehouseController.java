@@ -1,6 +1,8 @@
 package com.ozanalpkaya.fulfillflow.warehouse.api;
 
+import com.ozanalpkaya.fulfillflow.warehouse.application.CreateWarehouseCommand;
 import com.ozanalpkaya.fulfillflow.warehouse.application.WarehouseService;
+import com.ozanalpkaya.fulfillflow.warehouse.domain.Warehouse;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -23,7 +25,14 @@ public class WarehouseController {
     public ResponseEntity<WarehouseResponse> create(
             @Valid @RequestBody CreateWarehouseRequest request
     ) {
-        WarehouseResponse response = warehouseService.create(request);
+        CreateWarehouseCommand command = new CreateWarehouseCommand(
+                request.code(),
+                request.name(),
+                request.city()
+        );
+
+        Warehouse warehouse = warehouseService.create(command);
+        WarehouseResponse response = WarehouseResponse.from(warehouse);
 
         return ResponseEntity
                 .status(HttpStatus.CREATED)
