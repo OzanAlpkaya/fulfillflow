@@ -13,8 +13,7 @@ public record CreateOrderRequest(
         UUID customerId,
 
         @NotEmpty
-        @Valid
-        List<CreateOrderLineRequest> lines
+        List<@Valid CreateOrderLineRequest> lines
 
 ) {
 }

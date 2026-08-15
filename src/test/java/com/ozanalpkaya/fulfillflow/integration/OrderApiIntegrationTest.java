@@ -247,6 +247,128 @@ class OrderApiIntegrationTest extends IntegrationTestBase {
                 .jsonPath("$.title").isEqualTo("Mixed currency order");
     }
 
+    // --- adding lines to an existing order ----------------------------------
+
+    @Test
+    void shouldAddAProductToAnExistingOrderAndRetotal() {
+        UUID customerId = fixtures.createCustomer();
+        UUID variantA = fixtures.createActiveVariant("10.00", "TRY");
+        UUID variantB = fixtures.createActiveVariant("2.50", "TRY");
+
+        OrderResponse order = createOrder(customerId, line(variantA, 1));
+
+        restTestClient.post()
+                .uri("/api/orders/{id}/items", order.id())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(line(variantB, 4))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.items.length()").isEqualTo(2)
+                .jsonPath("$.totalAmount").isEqualTo(20.00);
+    }
+
+    @Test
+    void shouldSnapshotThePriceOfALineAddedLater() {
+        UUID customerId = fixtures.createCustomer();
+        UUID variantA = fixtures.createActiveVariant("10.00", "TRY");
+        UUID variantB = fixtures.createActiveVariant("30.00", "TRY");
+
+        OrderResponse order = createOrder(customerId, line(variantA, 1));
+
+        restTestClient.post()
+                .uri("/api/orders/{id}/items", order.id())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(line(variantB, 1))
+                .exchange()
+                .expectStatus().isOk();
+
+        fixtures.repriceVariant(variantB, "99.00", "TRY");
+
+        restTestClient.get()
+                .uri("/api/orders/{id}", order.id())
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.totalAmount").isEqualTo(40.00);
+    }
+
+    @Test
+    void shouldRejectAddingAVariantAlreadyOnTheOrder() {
+        UUID customerId = fixtures.createCustomer();
+        UUID variantId = fixtures.createActiveVariant("10.00", "TRY");
+
+        OrderResponse order = createOrder(customerId, line(variantId, 1));
+
+        restTestClient.post()
+                .uri("/api/orders/{id}/items", order.id())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(line(variantId, 1))
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.title").isEqualTo("Duplicate order line");
+    }
+
+    @Test
+    void shouldRejectAddingALineToACancelledOrder() {
+        UUID customerId = fixtures.createCustomer();
+        UUID variantA = fixtures.createActiveVariant("10.00", "TRY");
+        UUID variantB = fixtures.createActiveVariant("5.00", "TRY");
+
+        OrderResponse order = createOrder(customerId, line(variantA, 1));
+
+        restTestClient.post()
+                .uri("/api/orders/{id}/cancel", order.id())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body("""
+                        {"reason": "no longer wanted"}
+                        """)
+                .exchange()
+                .expectStatus().isOk();
+
+        restTestClient.post()
+                .uri("/api/orders/{id}/items", order.id())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(line(variantB, 1))
+                .exchange()
+                .expectStatus().isEqualTo(409)
+                .expectBody()
+                .jsonPath("$.title").isEqualTo("Order not modifiable");
+    }
+
+    @Test
+    void shouldRejectAddingALineInAnotherCurrency() {
+        UUID customerId = fixtures.createCustomer();
+        UUID tryVariant = fixtures.createActiveVariant("10.00", "TRY");
+        UUID usdVariant = fixtures.createActiveVariant("20.00", "USD");
+
+        OrderResponse order = createOrder(customerId, line(tryVariant, 1));
+
+        restTestClient.post()
+                .uri("/api/orders/{id}/items", order.id())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(line(usdVariant, 1))
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.title").isEqualTo("Mixed currency order");
+    }
+
+    @Test
+    void shouldReturnNotFoundWhenAddingToAnUnknownOrder() {
+        UUID variantId = fixtures.createActiveVariant("10.00", "TRY");
+
+        restTestClient.post()
+                .uri("/api/orders/{id}/items", UUID.randomUUID())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(line(variantId, 1))
+                .exchange()
+                .expectStatus().isNotFound()
+                .expectBody()
+                .jsonPath("$.title").isEqualTo("Order not found");
+    }
+
     // --- cancel -------------------------------------------------------------
 
     @Test

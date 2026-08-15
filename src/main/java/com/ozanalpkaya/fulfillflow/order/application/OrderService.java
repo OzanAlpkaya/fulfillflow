@@ -88,6 +88,32 @@ public class OrderService {
     }
 
     /**
+     * Adds a further line to an order that has not left CREATED yet, snapshotting
+     * the catalogue price exactly as {@link #create} does. The order itself
+     * refuses the line once it has moved on, so what was reserved or paid for can
+     * never change underneath.
+     */
+    @Transactional
+    public Order addItem(UUID orderId, CreateOrderLineCommand line) {
+        Order order = orderRepository.findWithItemsById(orderId)
+                .orElseThrow(() -> new OrderNotFoundException(orderId));
+
+        ProductVariantSummary variant =
+                resolveOrderableVariants(List.of(line)).getFirst();
+
+        order.addItem(
+                variant.id(),
+                variant.sku(),
+                variant.name(),
+                variant.price(),
+                variant.currency(),
+                line.quantity()
+        );
+
+        return order;
+    }
+
+    /**
      * Loads the order with its lines, because the caller renders the full order
      * afterwards and the collection cannot be fetched once this transaction has
      * closed.

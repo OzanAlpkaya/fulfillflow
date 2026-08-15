@@ -107,6 +107,7 @@ inventory is a separate step (Sprint 4).
 | Method | Path | Purpose |
 |---|---|---|
 | `POST` | `/api/orders` | place an order |
+| `POST` | `/api/orders/{id}/items` | add a product to an order still in `CREATED` |
 | `GET` | `/api/orders/{id}` | order with its line snapshots |
 | `GET` | `/api/orders?customerId=&page=&size=` | a customer's orders, paged |
 | `POST` | `/api/orders/{id}/cancel` | cancel an order |

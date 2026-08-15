@@ -81,6 +81,19 @@ public class OrderController {
         );
     }
 
+    @PostMapping("/{orderId}/items")
+    public OrderResponse addItem(
+            @PathVariable UUID orderId,
+            @Valid @RequestBody CreateOrderLineRequest request
+    ) {
+        CreateOrderLineCommand command = new CreateOrderLineCommand(
+                request.productVariantId(),
+                request.quantity()
+        );
+
+        return OrderResponse.from(orderService.addItem(orderId, command));
+    }
+
     @PostMapping("/{orderId}/cancel")
     public OrderResponse cancel(
             @PathVariable UUID orderId,

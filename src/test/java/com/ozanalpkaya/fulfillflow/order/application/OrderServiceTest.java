@@ -319,6 +319,60 @@ class OrderServiceTest {
     }
 
     @Test
+    void shouldAddALineToAnExistingOrder() {
+        Order order = Order.create("ORD-000001", CUSTOMER_ID, "TRY");
+        order.addItem(
+                VARIANT_A, "SKU-A", "Product",
+                new BigDecimal("10.00"), "TRY", 1
+        );
+
+        when(orderRepository.findWithItemsById(order.getId()))
+                .thenReturn(Optional.of(order));
+        when(productService.findVariantSummaryById(VARIANT_B))
+                .thenReturn(Optional.of(orderableVariant(VARIANT_B, "SKU-B", "2.50")));
+
+        Order updated = orderService.addItem(
+                order.getId(),
+                new CreateOrderLineCommand(VARIANT_B, 4)
+        );
+
+        assertThat(updated.getItems()).hasSize(2);
+        assertThat(updated.getTotalAmount()).isEqualByComparingTo("20.00");
+    }
+
+    @Test
+    void shouldRejectAddingAnInactiveVariantToAnExistingOrder() {
+        Order order = Order.create("ORD-000001", CUSTOMER_ID, "TRY");
+
+        when(orderRepository.findWithItemsById(order.getId()))
+                .thenReturn(Optional.of(order));
+        when(productService.findVariantSummaryById(VARIANT_B))
+                .thenReturn(Optional.of(variant(
+                        VARIANT_B, "SKU-B", "2.50", "TRY",
+                        false, ProductStatus.ACTIVE
+                )));
+
+        assertThatExceptionOfType(InactiveProductVariantException.class)
+                .isThrownBy(() -> orderService.addItem(
+                        order.getId(),
+                        new CreateOrderLineCommand(VARIANT_B, 1)
+                ));
+    }
+
+    @Test
+    void shouldFailToAddALineToAnUnknownOrder() {
+        UUID unknownId = UUID.randomUUID();
+        when(orderRepository.findWithItemsById(unknownId))
+                .thenReturn(Optional.empty());
+
+        assertThatExceptionOfType(OrderNotFoundException.class)
+                .isThrownBy(() -> orderService.addItem(
+                        unknownId,
+                        new CreateOrderLineCommand(VARIANT_A, 1)
+                ));
+    }
+
+    @Test
     void shouldFailToCancelAnUnknownOrder() {
         UUID unknownId = UUID.randomUUID();
         when(orderRepository.findWithItemsById(unknownId))

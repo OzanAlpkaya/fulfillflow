@@ -16,6 +16,7 @@ Source plan: `ROADMAP.md`. This file is updated at the end of every sprint.
   - [x] Order + OrderItem entities, order line keyed on `productVariantId`
   - [x] Full status set with valid-transition checks (CREATED / INVENTORY_RESERVED / CONFIRMED / CANCELLED / PAYMENT_FAILED / SHIPPED / DELIVERED)
   - [x] Create an order for a customer, inactive customer rejected
+  - [x] Add products to an order (at creation, and to an order still in `CREATED`)
   - [x] Inactive product or variant rejected
   - [x] Price snapshot at order time, verified by integration test
   - [x] Order total computed server-side, client total never trusted
