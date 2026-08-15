@@ -149,6 +149,61 @@ public class InventoryItem {
         return delta;
     }
 
+    /**
+     * Moves stock out of the available pool and into the reserved pool. The
+     * total held in the warehouse is unchanged — the units are simply spoken
+     * for.
+     */
+    public void reserve(int quantity) {
+        requirePositive(quantity);
+
+        if (quantity > this.availableQuantity) {
+            throw new InsufficientStockException(
+                    this.id,
+                    this.availableQuantity,
+                    quantity
+            );
+        }
+
+        this.availableQuantity -= quantity;
+        this.reservedQuantity += quantity;
+        this.updatedAt = OffsetDateTime.now();
+    }
+
+    /**
+     * Returns reserved stock to the available pool, e.g. when the order that
+     * held it is cancelled or the reservation lapses.
+     */
+    public void releaseReservation(int quantity) {
+        requirePositive(quantity);
+        requireReserved(quantity);
+
+        this.reservedQuantity -= quantity;
+        this.availableQuantity += quantity;
+        this.updatedAt = OffsetDateTime.now();
+    }
+
+    /**
+     * Consumes reserved stock: the units leave the warehouse for good, so they
+     * do not return to the available pool.
+     */
+    public void confirmReservation(int quantity) {
+        requirePositive(quantity);
+        requireReserved(quantity);
+
+        this.reservedQuantity -= quantity;
+        this.updatedAt = OffsetDateTime.now();
+    }
+
+    private void requireReserved(int quantity) {
+        if (quantity > this.reservedQuantity) {
+            throw new InvalidStockQuantityException(
+                    "Cannot act on %d reserved units, only %d are reserved"
+                            .formatted(quantity, this.reservedQuantity)
+            );
+        }
+    }
+
     private void requirePositive(int quantity) {
         if (quantity <= 0) {
             throw new InvalidStockQuantityException(

@@ -170,6 +170,15 @@ public class InventoryService {
                 );
     }
 
+    /**
+     * Every warehouse's stock of one variant.
+     */
+    @Transactional(readOnly = true)
+    public List<InventoryItem> getByProductVariant(UUID productVariantId) {
+        return inventoryItemRepository
+                .findAllByProductVariantIdOrderByCreatedAtAsc(productVariantId);
+    }
+
     @Transactional(readOnly = true)
     public List<InventoryItem> getByWarehouse(UUID warehouseId) {
         return inventoryItemRepository

@@ -94,6 +94,11 @@ public class OrderController {
         return OrderResponse.from(orderService.addItem(orderId, command));
     }
 
+    @PostMapping("/{orderId}/reserve")
+    public OrderResponse reserveInventory(@PathVariable UUID orderId) {
+        return OrderResponse.from(orderService.reserveInventory(orderId));
+    }
+
     @PostMapping("/{orderId}/cancel")
     public OrderResponse cancel(
             @PathVariable UUID orderId,

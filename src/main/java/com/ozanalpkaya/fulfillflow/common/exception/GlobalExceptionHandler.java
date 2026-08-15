@@ -7,6 +7,10 @@ import com.ozanalpkaya.fulfillflow.inventory.exception.InvalidStockQuantityExcep
 import com.ozanalpkaya.fulfillflow.inventory.exception.InventoryConcurrentUpdateException;
 import com.ozanalpkaya.fulfillflow.inventory.exception.InventoryItemAlreadyExistsException;
 import com.ozanalpkaya.fulfillflow.inventory.exception.InventoryItemNotFoundException;
+import com.ozanalpkaya.fulfillflow.inventory.exception.InvalidReservationTransitionException;
+import com.ozanalpkaya.fulfillflow.inventory.exception.NoInventoryForVariantException;
+import com.ozanalpkaya.fulfillflow.inventory.exception.ReservationAlreadyExistsException;
+import com.ozanalpkaya.fulfillflow.inventory.exception.ReservationNotFoundException;
 import com.ozanalpkaya.fulfillflow.order.exception.DuplicateOrderLineException;
 import com.ozanalpkaya.fulfillflow.order.exception.EmptyOrderException;
 import com.ozanalpkaya.fulfillflow.order.exception.InactiveCustomerException;
@@ -430,6 +434,84 @@ public class GlobalExceptionHandler {
         problem.setType(URI.create(
                 "https://fulfillflow.dev/problems/order-not-modifiable"
         ));
+
+        return problem;
+    }
+
+    @ExceptionHandler(NoInventoryForVariantException.class)
+    public ProblemDetail handleNoInventoryForVariant(
+            NoInventoryForVariantException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONFLICT,
+                exception.getMessage()
+        );
+
+        problem.setTitle("Insufficient stock to reserve");
+        problem.setType(URI.create(
+                "https://fulfillflow.dev/problems/insufficient-stock-to-reserve"
+        ));
+        problem.setProperty(
+                "productVariantId",
+                exception.getProductVariantId().toString()
+        );
+        problem.setProperty(
+                "requestedQuantity",
+                exception.getRequestedQuantity()
+        );
+
+        return problem;
+    }
+
+    @ExceptionHandler(ReservationAlreadyExistsException.class)
+    public ProblemDetail handleReservationAlreadyExists(
+            ReservationAlreadyExistsException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONFLICT,
+                exception.getMessage()
+        );
+
+        problem.setTitle("Reservation already exists");
+        problem.setType(URI.create(
+                "https://fulfillflow.dev/problems/reservation-already-exists"
+        ));
+
+        return problem;
+    }
+
+    @ExceptionHandler(ReservationNotFoundException.class)
+    public ProblemDetail handleReservationNotFound(
+            ReservationNotFoundException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.NOT_FOUND,
+                exception.getMessage()
+        );
+
+        problem.setTitle("Reservation not found");
+        problem.setType(URI.create(
+                "https://fulfillflow.dev/problems/reservation-not-found"
+        ));
+
+        return problem;
+    }
+
+    @ExceptionHandler(InvalidReservationTransitionException.class)
+    public ProblemDetail handleInvalidReservationTransition(
+            InvalidReservationTransitionException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONFLICT,
+                exception.getMessage()
+        );
+
+        problem.setTitle("Invalid reservation transition");
+        problem.setType(URI.create(
+                "https://fulfillflow.dev/problems/invalid-reservation-transition"
+        ));
+        problem.setProperty("currentStatus", exception.getCurrentStatus().name());
+        problem.setProperty("targetStatus", exception.getTargetStatus().name());
 
         return problem;
     }

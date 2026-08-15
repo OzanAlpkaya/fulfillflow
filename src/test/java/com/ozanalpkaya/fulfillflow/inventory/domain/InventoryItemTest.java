@@ -137,4 +137,115 @@ class InventoryItemTest {
         assertThatExceptionOfType(InvalidStockQuantityException.class)
                 .isThrownBy(() -> item.adjustTo(10));
     }
+
+    // --- reservation (Sprint 4) ---------------------------------------------
+
+    @Test
+    void shouldMoveStockFromAvailableToReserved() {
+        InventoryItem item = itemWith(10);
+
+        item.reserve(4);
+
+        assertThat(item.getAvailableQuantity()).isEqualTo(6);
+        assertThat(item.getReservedQuantity()).isEqualTo(4);
+    }
+
+    @Test
+    void reservingShouldNotChangeTheTotalHeld() {
+        InventoryItem item = itemWith(10);
+
+        item.reserve(4);
+
+        assertThat(item.getAvailableQuantity() + item.getReservedQuantity())
+                .as("reserving moves stock, it does not create or destroy it")
+                .isEqualTo(10);
+    }
+
+    @Test
+    void shouldRejectReservingMoreThanIsAvailable() {
+        InventoryItem item = itemWith(3);
+
+        assertThatExceptionOfType(InsufficientStockException.class)
+                .isThrownBy(() -> item.reserve(4));
+
+        assertThat(item.getAvailableQuantity()).isEqualTo(3);
+        assertThat(item.getReservedQuantity()).isZero();
+    }
+
+    @Test
+    void shouldNotReserveAgainstStockAlreadyReserved() {
+        InventoryItem item = itemWith(10);
+
+        item.reserve(10);
+
+        assertThatExceptionOfType(InsufficientStockException.class)
+                .as("reserved units are spoken for and cannot be reserved twice")
+                .isThrownBy(() -> item.reserve(1));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, -1})
+    void shouldRejectNonPositiveReserveQuantity(int quantity) {
+        InventoryItem item = itemWith(10);
+
+        assertThatExceptionOfType(InvalidStockQuantityException.class)
+                .isThrownBy(() -> item.reserve(quantity));
+    }
+
+    @Test
+    void shouldReturnReleasedStockToTheAvailablePool() {
+        InventoryItem item = itemWith(10);
+        item.reserve(4);
+
+        item.releaseReservation(4);
+
+        assertThat(item.getAvailableQuantity()).isEqualTo(10);
+        assertThat(item.getReservedQuantity()).isZero();
+    }
+
+    @Test
+    void shouldRejectReleasingMoreThanIsReserved() {
+        InventoryItem item = itemWith(10);
+        item.reserve(2);
+
+        assertThatExceptionOfType(InvalidStockQuantityException.class)
+                .isThrownBy(() -> item.releaseReservation(3));
+
+        assertThat(item.getReservedQuantity()).isEqualTo(2);
+        assertThat(item.getAvailableQuantity()).isEqualTo(8);
+    }
+
+    @Test
+    void confirmingShouldConsumeStockRatherThanReturnIt() {
+        InventoryItem item = itemWith(10);
+        item.reserve(4);
+
+        item.confirmReservation(4);
+
+        assertThat(item.getReservedQuantity()).isZero();
+        assertThat(item.getAvailableQuantity())
+                .as("confirmed stock has left the warehouse")
+                .isEqualTo(6);
+    }
+
+    @Test
+    void shouldRejectConfirmingMoreThanIsReserved() {
+        InventoryItem item = itemWith(10);
+        item.reserve(2);
+
+        assertThatExceptionOfType(InvalidStockQuantityException.class)
+                .isThrownBy(() -> item.confirmReservation(3));
+    }
+
+    @Test
+    void stockOutShouldNotConsumeReservedUnits() {
+        InventoryItem item = itemWith(10);
+        item.reserve(8);
+
+        assertThatExceptionOfType(InsufficientStockException.class)
+                .as("only the 2 unreserved units may be taken out")
+                .isThrownBy(() -> item.decreaseStock(3));
+
+        assertThat(item.getReservedQuantity()).isEqualTo(8);
+    }
 }
