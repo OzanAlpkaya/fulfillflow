@@ -40,7 +40,9 @@ class OrderPriceSnapshotIntegrationTest extends IntegrationTestBase {
 
         Order placed = orderService.create(new CreateOrderCommand(
                 customerId,
-                List.of(new CreateOrderLineCommand(variantId, 2))
+                List.of(new CreateOrderLineCommand(variantId, 2)),
+                null,
+                null
         ));
 
         assertThat(placed.getTotalAmount()).isEqualByComparingTo("200.00");
@@ -73,14 +75,18 @@ class OrderPriceSnapshotIntegrationTest extends IntegrationTestBase {
 
         Order before = orderService.create(new CreateOrderCommand(
                 customerId,
-                List.of(new CreateOrderLineCommand(variantId, 1))
+                List.of(new CreateOrderLineCommand(variantId, 1)),
+                null,
+                null
         ));
 
         fixtures.repriceVariant(variantId, "150.00", "TRY");
 
         Order after = orderService.create(new CreateOrderCommand(
                 customerId,
-                List.of(new CreateOrderLineCommand(variantId, 1))
+                List.of(new CreateOrderLineCommand(variantId, 1)),
+                null,
+                null
         ));
 
         assertThat(orderService.getById(before.getId()).getTotalAmount())

@@ -1705,12 +1705,26 @@ A sprint counts as done only when all of the following hold:
 Sprint 0  Done
 Sprint 1  Done
 Sprint 2  Done
-Sprint 3+ Not started
+Sprint 3  Done
+Sprint 4  Done
+Sprint 5  Done
+Sprint 6+ Not started
 ```
 
 Per Rule 9 ("the next sprint's code does not start until the current sprint is
-complete"), the next step is **Sprint 3 — Order Creation.**
+complete"), the next step is **Sprint 6 — Idempotency.**
 
-Two deviations from this plan were recorded during implementation and apply
-going forward — see the "Deviation from this plan" notes under Section 2 (Java
-version) and Sprint 2 (`productVariantId` instead of `productId`).
+`PROGRESS.md` carries the per-sprint checklists and the implementation notes;
+this block is only the high-level position.
+
+Deviations from this plan recorded during implementation, which apply going
+forward:
+
+* Section 2 — Java version.
+* Sprint 2 — stock is tracked per `productVariantId`, not `productId`, because
+  the SKU lives on the variant. Order lines reference a variant for the same
+  reason.
+* Sprint 5 — `PaymentStatus.PENDING_REVIEW` was added to the status list (the
+  LLM section of that sprint requires it), and a failed payment moves the order
+  through `PAYMENT_FAILED` and then `CANCELLED` rather than straight to one of
+  them.

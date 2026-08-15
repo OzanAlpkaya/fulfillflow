@@ -45,7 +45,9 @@ public class OrderController {
                                 line.productVariantId(),
                                 line.quantity()
                         ))
-                        .toList()
+                        .toList(),
+                AddressRequest.toAddressOrNull(request.billingAddress()),
+                AddressRequest.toAddressOrNull(request.shippingAddress())
         );
 
         Order order = orderService.create(command);

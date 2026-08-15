@@ -20,6 +20,11 @@ import com.ozanalpkaya.fulfillflow.order.exception.InvalidOrderStatusTransitionE
 import com.ozanalpkaya.fulfillflow.order.exception.MixedCurrencyOrderException;
 import com.ozanalpkaya.fulfillflow.order.exception.OrderNotFoundException;
 import com.ozanalpkaya.fulfillflow.order.exception.OrderNotModifiableException;
+import com.ozanalpkaya.fulfillflow.payment.exception.InvalidPaymentStatusTransitionException;
+import com.ozanalpkaya.fulfillflow.payment.exception.OrderNotPayableException;
+import com.ozanalpkaya.fulfillflow.payment.exception.PaymentAlreadyExistsException;
+import com.ozanalpkaya.fulfillflow.payment.exception.PaymentNotFoundException;
+import com.ozanalpkaya.fulfillflow.payment.exception.PaymentNotUnderReviewException;
 import com.ozanalpkaya.fulfillflow.customer.exception.CustomerEmailAlreadyExistsException;
 import com.ozanalpkaya.fulfillflow.customer.exception.CustomerNotFoundException;
 import com.ozanalpkaya.fulfillflow.product.exception.DuplicateSkuInRequestException;
@@ -509,6 +514,103 @@ public class GlobalExceptionHandler {
         problem.setTitle("Invalid reservation transition");
         problem.setType(URI.create(
                 "https://fulfillflow.dev/problems/invalid-reservation-transition"
+        ));
+        problem.setProperty("currentStatus", exception.getCurrentStatus().name());
+        problem.setProperty("targetStatus", exception.getTargetStatus().name());
+
+        return problem;
+    }
+
+    @ExceptionHandler(PaymentNotFoundException.class)
+    public ProblemDetail handlePaymentNotFound(
+            PaymentNotFoundException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.NOT_FOUND,
+                exception.getMessage()
+        );
+
+        problem.setTitle("Payment not found");
+        problem.setType(URI.create(
+                "https://fulfillflow.dev/problems/payment-not-found"
+        ));
+
+        return problem;
+    }
+
+    @ExceptionHandler(PaymentAlreadyExistsException.class)
+    public ProblemDetail handlePaymentAlreadyExists(
+            PaymentAlreadyExistsException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONFLICT,
+                exception.getMessage()
+        );
+
+        problem.setTitle("Payment already exists");
+        problem.setType(URI.create(
+                "https://fulfillflow.dev/problems/payment-already-exists"
+        ));
+        problem.setProperty(
+                "existingPaymentId",
+                exception.getExistingPaymentId().toString()
+        );
+        problem.setProperty(
+                "existingStatus",
+                exception.getExistingStatus().name()
+        );
+
+        return problem;
+    }
+
+    @ExceptionHandler(OrderNotPayableException.class)
+    public ProblemDetail handleOrderNotPayable(
+            OrderNotPayableException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONFLICT,
+                exception.getMessage()
+        );
+
+        problem.setTitle("Order not payable");
+        problem.setType(URI.create(
+                "https://fulfillflow.dev/problems/order-not-payable"
+        ));
+        problem.setProperty("currentStatus", exception.getCurrentStatus().name());
+
+        return problem;
+    }
+
+    @ExceptionHandler(PaymentNotUnderReviewException.class)
+    public ProblemDetail handlePaymentNotUnderReview(
+            PaymentNotUnderReviewException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONFLICT,
+                exception.getMessage()
+        );
+
+        problem.setTitle("Payment not under review");
+        problem.setType(URI.create(
+                "https://fulfillflow.dev/problems/payment-not-under-review"
+        ));
+        problem.setProperty("currentStatus", exception.getCurrentStatus().name());
+
+        return problem;
+    }
+
+    @ExceptionHandler(InvalidPaymentStatusTransitionException.class)
+    public ProblemDetail handleInvalidPaymentStatusTransition(
+            InvalidPaymentStatusTransitionException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONFLICT,
+                exception.getMessage()
+        );
+
+        problem.setTitle("Invalid payment status transition");
+        problem.setType(URI.create(
+                "https://fulfillflow.dev/problems/invalid-payment-status-transition"
         ));
         problem.setProperty("currentStatus", exception.getCurrentStatus().name());
         problem.setProperty("targetStatus", exception.getTargetStatus().name());

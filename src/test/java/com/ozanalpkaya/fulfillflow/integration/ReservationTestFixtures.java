@@ -72,7 +72,9 @@ public class ReservationTestFixtures {
     ) {
         return orderService.create(new CreateOrderCommand(
                 customerId,
-                List.of(new CreateOrderLineCommand(variantId, quantity))
+                List.of(new CreateOrderLineCommand(variantId, quantity)),
+                null,
+                null
         )).getId();
     }
 
@@ -81,7 +83,7 @@ public class ReservationTestFixtures {
             List<CreateOrderLineCommand> lines
     ) {
         return orderService.create(
-                new CreateOrderCommand(customerId, lines)
+                new CreateOrderCommand(customerId, lines, null, null)
         ).getId();
     }
 

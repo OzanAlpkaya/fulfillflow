@@ -16,6 +16,8 @@ public record OrderResponse(
         String currency,
         BigDecimal totalAmount,
         List<OrderItemResponse> items,
+        AddressResponse billingAddress,
+        AddressResponse shippingAddress,
         OffsetDateTime cancelledAt,
         String cancellationReason,
         OffsetDateTime createdAt,
@@ -34,6 +36,8 @@ public record OrderResponse(
                         .stream()
                         .map(OrderItemResponse::from)
                         .toList(),
+                AddressResponse.from(order.getBillingAddress()),
+                AddressResponse.from(order.getShippingAddress()),
                 order.getCancelledAt(),
                 order.getCancellationReason(),
                 order.getCreatedAt(),

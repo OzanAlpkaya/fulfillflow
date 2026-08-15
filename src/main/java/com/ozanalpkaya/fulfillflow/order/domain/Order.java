@@ -5,8 +5,11 @@ import com.ozanalpkaya.fulfillflow.order.exception.InvalidOrderStatusTransitionE
 import com.ozanalpkaya.fulfillflow.order.exception.MixedCurrencyOrderException;
 import com.ozanalpkaya.fulfillflow.order.exception.OrderNotModifiableException;
 
+import jakarta.persistence.AttributeOverride;
+import jakarta.persistence.AttributeOverrides;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -62,6 +65,54 @@ public class Order {
     )
     private List<OrderItem> items = new ArrayList<>();
 
+    @Embedded
+    @AttributeOverrides({
+            @AttributeOverride(
+                    name = "line1",
+                    column = @Column(name = "billing_line1", length = 200)
+            ),
+            @AttributeOverride(
+                    name = "city",
+                    column = @Column(name = "billing_city", length = 100)
+            ),
+            @AttributeOverride(
+                    name = "postalCode",
+                    column = @Column(name = "billing_postal_code", length = 20)
+            ),
+            @AttributeOverride(
+                    name = "country",
+                    column = @Column(
+                            name = "billing_country",
+                            length = 2
+                    )
+            )
+    })
+    private Address billingAddress;
+
+    @Embedded
+    @AttributeOverrides({
+            @AttributeOverride(
+                    name = "line1",
+                    column = @Column(name = "shipping_line1", length = 200)
+            ),
+            @AttributeOverride(
+                    name = "city",
+                    column = @Column(name = "shipping_city", length = 100)
+            ),
+            @AttributeOverride(
+                    name = "postalCode",
+                    column = @Column(name = "shipping_postal_code", length = 20)
+            ),
+            @AttributeOverride(
+                    name = "country",
+                    column = @Column(
+                            name = "shipping_country",
+                            length = 2
+                    )
+            )
+    })
+    private Address shippingAddress;
+
     @Column(name = "cancelled_at")
     private OffsetDateTime cancelledAt;
 
@@ -101,14 +152,21 @@ public class Order {
         this.updatedAt = updatedAt;
     }
 
+    /**
+     * @param billingAddress  optional; the risk heuristic in Sprint 5 compares
+     *                        its country against the shipping one
+     * @param shippingAddress optional, for the same reason
+     */
     public static Order create(
             String orderNo,
             UUID customerId,
-            String currency
+            String currency,
+            Address billingAddress,
+            Address shippingAddress
     ) {
         OffsetDateTime now = OffsetDateTime.now();
 
-        return new Order(
+        Order order = new Order(
                 UUID.randomUUID(),
                 orderNo,
                 customerId,
@@ -118,6 +176,11 @@ public class Order {
                 now,
                 now
         );
+
+        order.billingAddress = billingAddress;
+        order.shippingAddress = shippingAddress;
+
+        return order;
     }
 
     /**
@@ -230,6 +293,14 @@ public class Order {
 
     public List<OrderItem> getItems() {
         return Collections.unmodifiableList(items);
+    }
+
+    public Address getBillingAddress() {
+        return billingAddress;
+    }
+
+    public Address getShippingAddress() {
+        return shippingAddress;
     }
 
     public OffsetDateTime getCancelledAt() {

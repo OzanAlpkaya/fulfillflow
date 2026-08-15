@@ -26,8 +26,10 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -80,7 +82,9 @@ public class OrderService {
         Order order = Order.create(
                 nextOrderNo(),
                 customer.id(),
-                variants.getFirst().currency()
+                variants.getFirst().currency(),
+                command.billingAddress(),
+                command.shippingAddress()
         );
 
         for (int i = 0; i < command.lines().size(); i++) {
@@ -200,6 +204,33 @@ public class OrderService {
     public Order getById(UUID orderId) {
         return orderRepository.findWithItemsById(orderId)
                 .orElseThrow(() -> new OrderNotFoundException(orderId));
+    }
+
+    /**
+     * Read model for other modules — they must not hold the {@link Order}
+     * entity or reach {@code OrderRepository}.
+     */
+    @Transactional(readOnly = true)
+    public Optional<OrderSummary> findSummaryById(UUID orderId) {
+        return orderRepository.findById(orderId).map(OrderSummary::from);
+    }
+
+    /**
+     * How many orders the customer has placed since {@code since}.
+     *
+     * <p>Exists for the payment module's velocity rule — that module must reach
+     * order data through this service rather than through
+     * {@code OrderRepository}.
+     */
+    @Transactional(readOnly = true)
+    public long countOrdersForCustomerSince(
+            UUID customerId,
+            OffsetDateTime since
+    ) {
+        return orderRepository.countByCustomerIdAndCreatedAtAfter(
+                customerId,
+                since
+        );
     }
 
     @Transactional(readOnly = true)

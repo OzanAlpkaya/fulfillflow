@@ -67,6 +67,18 @@
             <scope>runtime</scope>
         </dependency>
 
+        <!--
+            Anthropic Claude SDK. Imported by exactly one class,
+            shared/ai/AnthropicLlmClient — no module talks to it directly, and
+            that bean only exists when fulfillflow.ai.enabled=true, so the build
+            and the tests never need an API key.
+        -->
+        <dependency>
+            <groupId>com.anthropic</groupId>
+            <artifactId>anthropic-java</artifactId>
+            <version>2.34.0</version>
+        </dependency>
+
         <!-- Development-time automatic restart -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

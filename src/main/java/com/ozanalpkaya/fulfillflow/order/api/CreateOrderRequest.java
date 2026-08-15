@@ -13,7 +13,13 @@ public record CreateOrderRequest(
         UUID customerId,
 
         @NotEmpty
-        List<@Valid CreateOrderLineRequest> lines
+        List<@Valid CreateOrderLineRequest> lines,
+
+        @Valid
+        AddressRequest billingAddress,
+
+        @Valid
+        AddressRequest shippingAddress
 
 ) {
 }

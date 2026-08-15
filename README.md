@@ -44,13 +44,16 @@ com.ozanalpkaya.fulfillflow
 ├── warehouse     warehouses
 ├── inventory     stock per variant per warehouse, movements
 ├── order         orders and order lines
+├── payment       payments, attempts, risk assessment
+├── shared/ai     the LLM client, behind an interface
 └── common        error model, health
 ```
 
 Each module owns its domain, repositories, application services and controllers.
 **A module never touches another module's repository** — cross-module reads go
 through the owning module's application service and come back as a summary
-record (`WarehouseSummary`, `ProductVariantSummary`), never as an entity.
+record (`WarehouseSummary`, `ProductVariantSummary`, `OrderSummary`), never as an
+entity.
 
 ## Inventory API
 
@@ -148,6 +151,14 @@ Other invariants: at least one line; quantity > 0; a variant cannot appear twice
 on one order; all lines share one currency; the customer must be active; and the
 variant must be active *and* belong to an `ACTIVE` product.
 
+### Addresses
+
+An order can carry a billing and a shipping address. Both are **optional**, so
+orders placed before they existed stay valid — the risk heuristic's country
+comparison simply does not fire when either side is unknown. A country that is
+supplied has to be a two-letter ISO 3166-1 code and is normalised to upper case,
+so `tr` and `TR` can never look like a mismatch.
+
 ## Inventory reservation
 
 Reserving does not move stock out of the warehouse — it moves units from the
@@ -183,6 +194,119 @@ than "probably one".
 
 Reservations carry an `expiresAt` (`fulfillflow.reservation.ttl`, default 30
 minutes). Sweeping lapsed holds is Sprint 17.
+
+## Payment and risk assessment
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/api/payments` | pay for an order that has reserved stock |
+| `GET` | `/api/payments/{id}` | a payment with its attempt history |
+| `GET` | `/api/payments?orderId=` | every payment made against an order |
+| `GET` | `/api/payments/{id}/risk-assessment` | score, rules that fired, any advice |
+| `POST` | `/api/payments/{id}/review` | release or reject a held payment |
+
+The request never carries an amount — the payment is for the server-computed
+order total, so a client cannot influence what it is charged.
+
+### The flow
+
+```text
+order in INVENTORY_RESERVED
+        │
+        ▼
+  risk assessment (deterministic rules -> score 0.0–1.0)
+        │
+        ├── < 0.40           auto-approve  ──┐
+        ├── 0.40 – 0.70      PENDING_REVIEW  │   (only this band asks an LLM)
+        └── >= 0.70          auto-decline ───┼──┐
+                                             │  │
+                        reviewer approves ───┘  │
+                                             │  │
+                                             ▼  ▼
+                              authorize -> capture        failed
+                                     │                       │
+                            confirm reservation      release reservation
+                            order CONFIRMED       order PAYMENT_FAILED -> CANCELLED
+```
+
+Two rules keep the money and the stock honest: the reservation is confirmed only
+**after** the capture succeeds, so units never leave the warehouse in the hope
+that a payment will work; and a failure always releases the hold, so a failed
+payment can never strand stock.
+
+The same order cannot be paid twice. The service checks for an open payment, and
+a partial unique index (`WHERE status NOT IN ('FAILED','CANCELLED')`) is what
+actually holds under concurrent requests.
+
+### The heuristic layer
+
+Five weighted rules, all configurable under `fulfillflow.risk.*`:
+
+| Rule | Fires when | Default weight |
+|---|---|---|
+| `HIGH_ORDER_AMOUNT` | total ≥ 5,000 | 0.250 |
+| `CUSTOMER_ORDER_VELOCITY` | ≥ 3 orders in the last hour | 0.300 |
+| `BILLING_SHIPPING_COUNTRY_MISMATCH` | both countries known and different | 0.250 |
+| `CONSECUTIVE_FAILED_ATTEMPTS` | ≥ 2 declines in a row on the instrument | 0.400 |
+| `NEW_CUSTOMER_HIGH_AMOUNT` | account < 7 days old and total ≥ 1,000 | 0.300 |
+
+The weights are set so no single rule can reach the decline threshold — an
+automatic decline always needs at least two independent signals. Only an
+unbroken run of declines counts for the fourth rule: a timeout or a provider
+outage says nothing about the customer, so it breaks the run without adding to
+it.
+
+Every payment gets a `risk_assessments` row recording the score, the band and
+the rules that fired, whether or not a model was ever involved.
+
+### The LLM layer
+
+Optional, and off by default:
+
+```properties
+fulfillflow.ai.enabled=false        # the default — no API key needed anywhere
+fulfillflow.ai.model=claude-opus-5
+fulfillflow.ai.timeout=PT20S        # hard wall-clock limit per call
+fulfillflow.ai.max-input-characters=8000
+```
+
+* **The heuristic runs first and stands alone.** With `enabled=false` a mid-band
+  payment still goes to review — the model would only have added an explanation.
+* **Only the middle band is ever sent.** The guard lives inside `RiskAdvisor`, so
+  a decided score cannot reach a model by any path. `RiskAdvisorTest` verifies it
+  with a mock client.
+* **The recommendation is never applied.** It is stored next to the heuristic
+  decision, and `PENDING_REVIEW → AUTHORIZED` happens only through the review
+  endpoint.
+* **Failure is not an error.** A timeout, an oversized prompt or an unreadable
+  reply leaves a complete heuristic assessment behind.
+* **No module imports the Anthropic SDK.** `shared/ai/AnthropicLlmClient` is the
+  only class that does, and it only exists when `enabled=true` — with the default
+  configuration the bean in play is `DisabledLlmClient`.
+
+The prompt carries the fired rules and a few numbers; no names, emails or street
+addresses go to the model.
+
+To turn it on, set `fulfillflow.ai.enabled=true` with `ANTHROPIC_API_KEY` in the
+environment. Enabling it without a key fails at startup rather than at the first
+payment.
+
+### Simulating a payment provider
+
+`PaymentProvider` is an interface; `FakePaymentProvider` is the only
+implementation so far. Outcomes are chosen by the method token rather than at
+random, so tests can drive any path without a mock:
+
+| Token prefix | Outcome |
+|---|---|
+| `tok_decline…` | declined by the provider |
+| `tok_timeout…` | no answer in time |
+| `tok_error…` | provider error |
+| `tok_capture_fail…` | authorizes, then fails to capture |
+| anything else | authorized |
+
+`fulfillflow.payment.provider.failure-rate` adds random declines for demos and
+defaults to `0.0` so the suite stays deterministic.
 
 ## Database
 

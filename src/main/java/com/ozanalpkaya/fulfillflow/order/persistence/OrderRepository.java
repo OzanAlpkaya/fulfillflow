@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.NativeQuery;
 
+import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -15,6 +16,11 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
     Optional<Order> findByOrderNo(String orderNo);
 
     Page<Order> findAllByCustomerId(UUID customerId, Pageable pageable);
+
+    long countByCustomerIdAndCreatedAtAfter(
+            UUID customerId,
+            OffsetDateTime createdAfter
+    );
 
     /**
      * Loads the order together with its lines, so the detail response does not

@@ -31,6 +31,7 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
 import java.math.BigDecimal;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -77,7 +78,8 @@ class OrderServiceTest {
                 CUSTOMER_ID,
                 "CUS-000001",
                 "buyer@example.com",
-                active
+                active,
+                OffsetDateTime.now().minusYears(1)
         );
     }
 
@@ -117,7 +119,7 @@ class OrderServiceTest {
     }
 
     private CreateOrderCommand commandOf(CreateOrderLineCommand... lines) {
-        return new CreateOrderCommand(CUSTOMER_ID, List.of(lines));
+        return new CreateOrderCommand(CUSTOMER_ID, List.of(lines), null, null);
     }
 
     // --- happy path ---------------------------------------------------------
@@ -169,7 +171,7 @@ class OrderServiceTest {
     void shouldRejectAnOrderWithNoLines() {
         assertThatExceptionOfType(EmptyOrderException.class)
                 .isThrownBy(() -> orderService.create(
-                        new CreateOrderCommand(CUSTOMER_ID, List.of())
+                        new CreateOrderCommand(CUSTOMER_ID, List.of(), null, null)
                 ));
 
         verify(orderRepository, never()).save(any());
@@ -179,7 +181,7 @@ class OrderServiceTest {
     void shouldRejectAnOrderWithNullLines() {
         assertThatExceptionOfType(EmptyOrderException.class)
                 .isThrownBy(() -> orderService.create(
-                        new CreateOrderCommand(CUSTOMER_ID, null)
+                        new CreateOrderCommand(CUSTOMER_ID, null, null, null)
                 ));
     }
 
@@ -388,7 +390,7 @@ class OrderServiceTest {
     }
 
     private Order orderWithOneLine() {
-        Order order = Order.create("ORD-000001", CUSTOMER_ID, "TRY");
+        Order order = Order.create("ORD-000001", CUSTOMER_ID, "TRY", null, null);
         order.addItem(
                 VARIANT_A, "SKU-A", "Product",
                 new BigDecimal("10.00"), "TRY", 2
@@ -399,7 +401,7 @@ class OrderServiceTest {
 
     @Test
     void shouldAddALineToAnExistingOrder() {
-        Order order = Order.create("ORD-000001", CUSTOMER_ID, "TRY");
+        Order order = Order.create("ORD-000001", CUSTOMER_ID, "TRY", null, null);
         order.addItem(
                 VARIANT_A, "SKU-A", "Product",
                 new BigDecimal("10.00"), "TRY", 1
@@ -421,7 +423,7 @@ class OrderServiceTest {
 
     @Test
     void shouldRejectAddingAnInactiveVariantToAnExistingOrder() {
-        Order order = Order.create("ORD-000001", CUSTOMER_ID, "TRY");
+        Order order = Order.create("ORD-000001", CUSTOMER_ID, "TRY", null, null);
 
         when(orderRepository.findWithItemsById(order.getId()))
                 .thenReturn(Optional.of(order));

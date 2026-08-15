@@ -21,7 +21,7 @@ class OrderTest {
     private static final UUID CUSTOMER_ID = UUID.randomUUID();
 
     private Order anOrder() {
-        return Order.create("ORD-000001", CUSTOMER_ID, "TRY");
+        return Order.create("ORD-000001", CUSTOMER_ID, "TRY", null, null);
     }
 
     private void addLine(Order order, String price, int quantity) {

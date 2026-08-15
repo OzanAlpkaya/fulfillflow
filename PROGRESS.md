@@ -30,7 +30,21 @@ Source plan: `ROADMAP.md`. This file is updated at the end of every sprint.
   - [x] Reservation expiration time (`expiresAt`; the sweeper is Sprint 17)
   - [x] Pessimistic locking with stable lock ordering, compared against Sprint 2's optimistic approach
   - [x] Concurrency test: two orders, one unit — exactly one wins
-- [ ] **Sprint 5** — Payment Simulation + AI Risk Assessment
+- [x] **Sprint 5** — Payment Simulation + AI Risk Assessment
+  - [x] `Payment` + `PaymentAttempt` entities, full status set with valid-transition checks
+  - [x] `RiskAssessment` + fired-rule rows, written for every payment
+  - [x] Initiate payment for an order, payment reference, attempt record
+  - [x] Duplicate payment prevention — service check plus a partial unique index
+  - [x] Payment provider abstraction + deterministic fake (strategy pattern)
+  - [x] Simulated declines, provider errors and timeouts
+  - [x] Successful payment confirms the order and consumes the held stock
+  - [x] Failed payment releases the reservation and cancels the order
+  - [x] Heuristic risk layer: all five ROADMAP rules, weighted, configurable
+  - [x] Heuristic score computed correctly and tested with no LLM
+  - [x] Claude client under `shared/ai` behind an interface, hard timeout + max input size
+  - [x] LLM called only for mid-band scores — verified with a mock
+  - [x] Whole suite passes with no API key (`fulfillflow.ai.enabled=false` by default)
+  - [x] LLM recommendation never auto-applied — it always lands in review
 - [ ] **Sprint 6** — Idempotency
 - [ ] **Sprint 7** — Internal Domain Events
 - [ ] **Sprint 8** — Transactional Outbox
@@ -55,8 +69,53 @@ Source plan: `ROADMAP.md`. This file is updated at the end of every sprint.
 
 ---
 
-**Sprint 4 is complete.** Next up: **Sprint 5 — Payment Simulation + AI Risk
-Assessment** (read that section in ROADMAP.md first).
+**Sprint 5 is complete.** Next up: **Sprint 6 — Idempotency** (read that section
+in ROADMAP.md first).
+
+Notes carried out of Sprint 5:
+
+* **Two deviations from ROADMAP's Sprint 5 section**, both forced by its own
+  text. `PaymentStatus.PENDING_REVIEW` is not in the status list, but the LLM
+  section requires a payment to move there; and the failure path uses *both*
+  `PAYMENT_FAILED` and `CANCELLED` (in that order) because the flow diagram says
+  "reservation released, order cancelled" while the status set also defines
+  `PAYMENT_FAILED`. Going through both keeps the reason recorded and reuses
+  Sprint 3's transition table unchanged.
+* **`blocksFurtherPayment()` and the `uk_payments_one_open_per_order` index must
+  stay in step.** The enum method is what the service checks; the partial index
+  (`WHERE status NOT IN ('FAILED','CANCELLED')`) is what actually holds under
+  concurrent requests. `PaymentStatusTest` pins the enum side — if a new status
+  is added, both need updating together.
+* **Order addresses are all nullable.** Sprint 3's rows have none, so the country
+  mismatch rule only fires when both sides are known. `Order.create` now takes
+  billing and shipping addresses; Sprint 11 gets a real shipping address out of
+  this for free.
+* **`OrderSummary` is the new order read model**, following `CustomerSummary` and
+  `ProductVariantSummary`. It carries only the countries out of the addresses —
+  no other module needs a customer's street. `CustomerSummary` gained
+  `createdAt` for the new-customer rule.
+* **The payment flow is deliberately not `@Transactional`.** Two provider calls
+  happen in the middle of it, and `RiskAssessmentService.assess` may call a
+  model — holding a database transaction across a third party's outage is how a
+  slow dependency becomes a connection-pool outage. `PaymentStateWriter` is its
+  own bean for the same proxy reason `OrderStateWriter` is.
+* **Jackson 3 is the app's mapper** (`tools.jackson.databind`), not Jackson 2 —
+  Boot 4 moved. Jackson 2 is on the classpath only because the Anthropic SDK
+  pulls it in, and there is no `com.fasterxml.jackson.databind.ObjectMapper`
+  bean to inject. Use `tools.jackson.*` in application code.
+* **Country columns are `VARCHAR(2)`, not `CHAR(2)`.** Postgres reports `CHAR` as
+  `bpchar` and Hibernate's schema validation rejects it; `CHAR` would also pad
+  with spaces, which would break country equality.
+* Sprint 4 left `ReservationService.confirmForOrder` unused — `PaymentService`
+  now calls it on a successful capture, as that note anticipated.
+* **Not done here, on purpose:** the review endpoint is unauthenticated (Sprint
+  15 owns the support-agent role), `REFUNDED`/`PARTIALLY_REFUNDED` are defined
+  but unreachable until Sprint 14, and there is still no Swagger dependency
+  (Sprint 18).
+* **Known gap for Sprint 7/8:** `settle` confirms the reservation and then
+  transitions the order in two separate transactions. A crash between them would
+  leave stock consumed with the order still `INVENTORY_RESERVED`. Domain events
+  and the outbox are what fix this properly.
 
 Notes carried out of Sprint 4:
 
