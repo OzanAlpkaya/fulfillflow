@@ -3,10 +3,11 @@ package com.ozanalpkaya.fulfillflow.warehouse.application;
 import com.ozanalpkaya.fulfillflow.warehouse.domain.Warehouse;
 import com.ozanalpkaya.fulfillflow.warehouse.exception.WarehouseCodeAlreadyExistsException;
 import com.ozanalpkaya.fulfillflow.warehouse.persistence.WarehouseRepository;
-import com.ozanalpkaya.fulfillflow.warehouse.api.CreateWarehouseRequest;
-import com.ozanalpkaya.fulfillflow.warehouse.api.WarehouseResponse;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Optional;
+import java.util.UUID;
 
 @Service
 public class WarehouseService {
@@ -18,8 +19,10 @@ public class WarehouseService {
     }
 
     @Transactional
-    public WarehouseResponse create(CreateWarehouseRequest request) {
-        String normalizedCode = request.code().trim().toUpperCase();
+    public Warehouse create(CreateWarehouseCommand command) {
+        String normalizedCode = command.code()
+                .trim()
+                .toUpperCase();
 
         if (warehouseRepository.existsByCode(normalizedCode)) {
             throw new WarehouseCodeAlreadyExistsException(normalizedCode);
@@ -27,12 +30,20 @@ public class WarehouseService {
 
         Warehouse warehouse = Warehouse.create(
                 normalizedCode,
-                request.name().trim(),
-                request.city().trim()
+                command.name().trim(),
+                command.city().trim()
         );
 
-        Warehouse savedWarehouse = warehouseRepository.save(warehouse);
+        return warehouseRepository.save(warehouse);
+    }
 
-        return WarehouseResponse.from(savedWarehouse);
+    /**
+     * Read model for other modules — they must not use
+     * {@code WarehouseRepository} directly.
+     */
+    @Transactional(readOnly = true)
+    public Optional<WarehouseSummary> findSummaryById(UUID warehouseId) {
+        return warehouseRepository.findById(warehouseId)
+                .map(WarehouseSummary::from);
     }
 }

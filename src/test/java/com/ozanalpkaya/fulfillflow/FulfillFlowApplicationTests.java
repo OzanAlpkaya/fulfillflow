@@ -1,13 +1,11 @@
 package com.ozanalpkaya.fulfillflow;
 
+import com.ozanalpkaya.fulfillflow.integration.IntegrationTestBase;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
 
-@SpringBootTest
-class FulfillFlowApplicationTests {
+class FulfillFlowApplicationTests extends IntegrationTestBase {
 
     @Test
     void contextLoads() {
     }
-
 }

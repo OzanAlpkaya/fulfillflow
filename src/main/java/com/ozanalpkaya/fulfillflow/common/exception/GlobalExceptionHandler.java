@@ -1,6 +1,12 @@
 package com.ozanalpkaya.fulfillflow.common.exception;
 
 import com.ozanalpkaya.fulfillflow.warehouse.exception.WarehouseCodeAlreadyExistsException;
+import com.ozanalpkaya.fulfillflow.warehouse.exception.WarehouseNotFoundException;
+import com.ozanalpkaya.fulfillflow.inventory.exception.InsufficientStockException;
+import com.ozanalpkaya.fulfillflow.inventory.exception.InvalidStockQuantityException;
+import com.ozanalpkaya.fulfillflow.inventory.exception.InventoryConcurrentUpdateException;
+import com.ozanalpkaya.fulfillflow.inventory.exception.InventoryItemAlreadyExistsException;
+import com.ozanalpkaya.fulfillflow.inventory.exception.InventoryItemNotFoundException;
 import com.ozanalpkaya.fulfillflow.customer.exception.CustomerEmailAlreadyExistsException;
 import com.ozanalpkaya.fulfillflow.customer.exception.CustomerNotFoundException;
 import com.ozanalpkaya.fulfillflow.product.exception.DuplicateSkuInRequestException;
@@ -157,6 +163,110 @@ public class GlobalExceptionHandler {
         problem.setTitle("Product variant not found");
         problem.setType(URI.create(
                 "https://fulfillflow.dev/problems/product-variant-not-found"
+        ));
+
+        return problem;
+    }
+
+    @ExceptionHandler(WarehouseNotFoundException.class)
+    public ProblemDetail handleWarehouseNotFound(
+            WarehouseNotFoundException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.NOT_FOUND,
+                exception.getMessage()
+        );
+
+        problem.setTitle("Warehouse not found");
+        problem.setType(URI.create(
+                "https://fulfillflow.dev/problems/warehouse-not-found"
+        ));
+
+        return problem;
+    }
+
+    @ExceptionHandler(InventoryItemNotFoundException.class)
+    public ProblemDetail handleInventoryItemNotFound(
+            InventoryItemNotFoundException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.NOT_FOUND,
+                exception.getMessage()
+        );
+
+        problem.setTitle("Inventory item not found");
+        problem.setType(URI.create(
+                "https://fulfillflow.dev/problems/inventory-item-not-found"
+        ));
+
+        return problem;
+    }
+
+    @ExceptionHandler(InventoryItemAlreadyExistsException.class)
+    public ProblemDetail handleInventoryItemAlreadyExists(
+            InventoryItemAlreadyExistsException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONFLICT,
+                exception.getMessage()
+        );
+
+        problem.setTitle("Inventory item already exists");
+        problem.setType(URI.create(
+                "https://fulfillflow.dev/problems/inventory-item-already-exists"
+        ));
+
+        return problem;
+    }
+
+    @ExceptionHandler(InsufficientStockException.class)
+    public ProblemDetail handleInsufficientStock(
+            InsufficientStockException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONFLICT,
+                exception.getMessage()
+        );
+
+        problem.setTitle("Insufficient stock");
+        problem.setType(URI.create(
+                "https://fulfillflow.dev/problems/insufficient-stock"
+        ));
+        problem.setProperty("availableQuantity", exception.getAvailableQuantity());
+        problem.setProperty("requestedQuantity", exception.getRequestedQuantity());
+
+        return problem;
+    }
+
+    @ExceptionHandler(InvalidStockQuantityException.class)
+    public ProblemDetail handleInvalidStockQuantity(
+            InvalidStockQuantityException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.BAD_REQUEST,
+                exception.getMessage()
+        );
+
+        problem.setTitle("Invalid stock quantity");
+        problem.setType(URI.create(
+                "https://fulfillflow.dev/problems/invalid-stock-quantity"
+        ));
+
+        return problem;
+    }
+
+    @ExceptionHandler(InventoryConcurrentUpdateException.class)
+    public ProblemDetail handleInventoryConcurrentUpdate(
+            InventoryConcurrentUpdateException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONFLICT,
+                exception.getMessage()
+        );
+
+        problem.setTitle("Concurrent inventory update");
+        problem.setType(URI.create(
+                "https://fulfillflow.dev/problems/inventory-concurrent-update"
         ));
 
         return problem;

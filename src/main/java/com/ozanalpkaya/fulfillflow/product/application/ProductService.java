@@ -20,6 +20,7 @@ import java.util.UUID;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 
 @Service
@@ -100,6 +101,18 @@ public class ProductService {
         );
 
         return productRepository.findAll(pageRequest);
+    }
+
+    /**
+     * Read model for other modules — they must not use
+     * {@code ProductVariantRepository} directly.
+     */
+    @Transactional(readOnly = true)
+    public Optional<ProductVariantSummary> findVariantSummaryById(
+            UUID variantId
+    ) {
+        return productVariantRepository.findById(variantId)
+                .map(ProductVariantSummary::from);
     }
 
     @Transactional

@@ -13,4 +13,8 @@ public class ProductVariantNotFoundException extends RuntimeException {
                         .formatted(productId, variantId)
         );
     }
+
+    public ProductVariantNotFoundException(UUID variantId) {
+        super("Product variant not found: %s".formatted(variantId));
+    }
 }
