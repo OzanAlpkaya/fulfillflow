@@ -7,6 +7,15 @@ import com.ozanalpkaya.fulfillflow.inventory.exception.InvalidStockQuantityExcep
 import com.ozanalpkaya.fulfillflow.inventory.exception.InventoryConcurrentUpdateException;
 import com.ozanalpkaya.fulfillflow.inventory.exception.InventoryItemAlreadyExistsException;
 import com.ozanalpkaya.fulfillflow.inventory.exception.InventoryItemNotFoundException;
+import com.ozanalpkaya.fulfillflow.order.exception.DuplicateOrderLineException;
+import com.ozanalpkaya.fulfillflow.order.exception.EmptyOrderException;
+import com.ozanalpkaya.fulfillflow.order.exception.InactiveCustomerException;
+import com.ozanalpkaya.fulfillflow.order.exception.InactiveProductVariantException;
+import com.ozanalpkaya.fulfillflow.order.exception.InvalidOrderQuantityException;
+import com.ozanalpkaya.fulfillflow.order.exception.InvalidOrderStatusTransitionException;
+import com.ozanalpkaya.fulfillflow.order.exception.MixedCurrencyOrderException;
+import com.ozanalpkaya.fulfillflow.order.exception.OrderNotFoundException;
+import com.ozanalpkaya.fulfillflow.order.exception.OrderNotModifiableException;
 import com.ozanalpkaya.fulfillflow.customer.exception.CustomerEmailAlreadyExistsException;
 import com.ozanalpkaya.fulfillflow.customer.exception.CustomerNotFoundException;
 import com.ozanalpkaya.fulfillflow.product.exception.DuplicateSkuInRequestException;
@@ -267,6 +276,159 @@ public class GlobalExceptionHandler {
         problem.setTitle("Concurrent inventory update");
         problem.setType(URI.create(
                 "https://fulfillflow.dev/problems/inventory-concurrent-update"
+        ));
+
+        return problem;
+    }
+
+    @ExceptionHandler(OrderNotFoundException.class)
+    public ProblemDetail handleOrderNotFound(
+            OrderNotFoundException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.NOT_FOUND,
+                exception.getMessage()
+        );
+
+        problem.setTitle("Order not found");
+        problem.setType(URI.create(
+                "https://fulfillflow.dev/problems/order-not-found"
+        ));
+
+        return problem;
+    }
+
+    @ExceptionHandler(EmptyOrderException.class)
+    public ProblemDetail handleEmptyOrder(EmptyOrderException exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.BAD_REQUEST,
+                exception.getMessage()
+        );
+
+        problem.setTitle("Empty order");
+        problem.setType(URI.create(
+                "https://fulfillflow.dev/problems/empty-order"
+        ));
+
+        return problem;
+    }
+
+    @ExceptionHandler(InvalidOrderQuantityException.class)
+    public ProblemDetail handleInvalidOrderQuantity(
+            InvalidOrderQuantityException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.BAD_REQUEST,
+                exception.getMessage()
+        );
+
+        problem.setTitle("Invalid order quantity");
+        problem.setType(URI.create(
+                "https://fulfillflow.dev/problems/invalid-order-quantity"
+        ));
+
+        return problem;
+    }
+
+    @ExceptionHandler(DuplicateOrderLineException.class)
+    public ProblemDetail handleDuplicateOrderLine(
+            DuplicateOrderLineException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.BAD_REQUEST,
+                exception.getMessage()
+        );
+
+        problem.setTitle("Duplicate order line");
+        problem.setType(URI.create(
+                "https://fulfillflow.dev/problems/duplicate-order-line"
+        ));
+
+        return problem;
+    }
+
+    @ExceptionHandler(MixedCurrencyOrderException.class)
+    public ProblemDetail handleMixedCurrencyOrder(
+            MixedCurrencyOrderException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.BAD_REQUEST,
+                exception.getMessage()
+        );
+
+        problem.setTitle("Mixed currency order");
+        problem.setType(URI.create(
+                "https://fulfillflow.dev/problems/mixed-currency-order"
+        ));
+
+        return problem;
+    }
+
+    @ExceptionHandler(InactiveCustomerException.class)
+    public ProblemDetail handleInactiveCustomer(
+            InactiveCustomerException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONFLICT,
+                exception.getMessage()
+        );
+
+        problem.setTitle("Inactive customer");
+        problem.setType(URI.create(
+                "https://fulfillflow.dev/problems/inactive-customer"
+        ));
+
+        return problem;
+    }
+
+    @ExceptionHandler(InactiveProductVariantException.class)
+    public ProblemDetail handleInactiveProductVariant(
+            InactiveProductVariantException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONFLICT,
+                exception.getMessage()
+        );
+
+        problem.setTitle("Inactive product variant");
+        problem.setType(URI.create(
+                "https://fulfillflow.dev/problems/inactive-product-variant"
+        ));
+
+        return problem;
+    }
+
+    @ExceptionHandler(InvalidOrderStatusTransitionException.class)
+    public ProblemDetail handleInvalidOrderStatusTransition(
+            InvalidOrderStatusTransitionException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONFLICT,
+                exception.getMessage()
+        );
+
+        problem.setTitle("Invalid order status transition");
+        problem.setType(URI.create(
+                "https://fulfillflow.dev/problems/invalid-order-status-transition"
+        ));
+        problem.setProperty("currentStatus", exception.getCurrentStatus().name());
+        problem.setProperty("targetStatus", exception.getTargetStatus().name());
+
+        return problem;
+    }
+
+    @ExceptionHandler(OrderNotModifiableException.class)
+    public ProblemDetail handleOrderNotModifiable(
+            OrderNotModifiableException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONFLICT,
+                exception.getMessage()
+        );
+
+        problem.setTitle("Order not modifiable");
+        problem.setType(URI.create(
+                "https://fulfillflow.dev/problems/order-not-modifiable"
         ));
 
         return problem;

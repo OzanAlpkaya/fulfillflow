@@ -11,6 +11,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -61,6 +62,16 @@ public class CustomerService {
                 .orElseThrow(() ->
                         new CustomerNotFoundException(customerId)
                 );
+    }
+
+    /**
+     * Read model for other modules — they must not use {@code CustomerRepository}
+     * directly.
+     */
+    @Transactional(readOnly = true)
+    public Optional<CustomerSummary> findSummaryById(UUID customerId) {
+        return customerRepository.findById(customerId)
+                .map(CustomerSummary::from);
     }
 
     @Transactional(readOnly = true)

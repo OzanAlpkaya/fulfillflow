@@ -43,6 +43,7 @@ com.ozanalpkaya.fulfillflow
 ├── product       products and variants (SKU lives on the variant)
 ├── warehouse     warehouses
 ├── inventory     stock per variant per warehouse, movements
+├── order         orders and order lines
 └── common        error model, health
 ```
 
@@ -97,6 +98,53 @@ Invariants:
 * one `(warehouse, product variant)` pair can hold only one inventory row
   (unique constraint),
 * every applied stock change writes exactly one `inventory_movements` row.
+
+## Order API
+
+An order is an **intent to buy** — creating one does not touch stock. Reserving
+inventory is a separate step (Sprint 4).
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/api/orders` | place an order |
+| `GET` | `/api/orders/{id}` | order with its line snapshots |
+| `GET` | `/api/orders?customerId=&page=&size=` | a customer's orders, paged |
+| `POST` | `/api/orders/{id}/cancel` | cancel an order |
+
+### Price snapshots
+
+An order line stores the SKU, product name, unit price and currency **as they
+were when the order was placed**. Repricing the catalogue afterwards never
+rewrites an existing order:
+
+```text
+variant priced 100.00  ->  order placed, 2 units  ->  line 100.00, total 200.00
+variant repriced 200.00                           ->  line 100.00, total 200.00
+next order placed                                 ->  line 200.00
+```
+
+The request carries no prices at all — only variant ids and quantities — so a
+client cannot influence what an order costs. The total is always the server-side
+sum of the line totals.
+
+### Status lifecycle
+
+```text
+CREATED ──> INVENTORY_RESERVED ──> CONFIRMED ──> SHIPPED ──> DELIVERED
+   │               │   │              ▲
+   │               │   └─> PAYMENT_FAILED
+   │               │              │
+   └───────────────┴──────────────┴──> CANCELLED
+```
+
+`OrderStatus` owns this table and rejects any move that is not on it, so an
+invalid transition fails in the domain rather than in a service. `CANCELLED` and
+`DELIVERED` are terminal. An order also refuses new lines once it has left
+`CREATED`.
+
+Other invariants: at least one line; quantity > 0; a variant cannot appear twice
+on one order; all lines share one currency; the customer must be active; and the
+variant must be active *and* belong to an `ACTIVE` product.
 
 ## Database
 
