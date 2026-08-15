@@ -21,7 +21,15 @@ Source plan: `ROADMAP.md`. This file is updated at the end of every sprint.
   - [x] Price snapshot at order time, verified by integration test
   - [x] Order total computed server-side, client total never trusted
   - [x] View an order with its item snapshots; list a customer's orders (paged)
-- [ ] **Sprint 4** — Inventory Reservation Workflow
+- [x] **Sprint 4** — Inventory Reservation Workflow
+  - [x] `InventoryReservation` + items, statuses ACTIVE / CONFIRMED / RELEASED / EXPIRED
+  - [x] Reserve stock for order items — decreases `availableQuantity`, increases `reservedQuantity`
+  - [x] All-or-nothing: no partial reservation, verified by integration test
+  - [x] Rollback on failure — a short reservation cancels the order and leaves stock untouched
+  - [x] Release the reservation when an order is cancelled
+  - [x] Reservation expiration time (`expiresAt`; the sweeper is Sprint 17)
+  - [x] Pessimistic locking with stable lock ordering, compared against Sprint 2's optimistic approach
+  - [x] Concurrency test: two orders, one unit — exactly one wins
 - [ ] **Sprint 5** — Payment Simulation + AI Risk Assessment
 - [ ] **Sprint 6** — Idempotency
 - [ ] **Sprint 7** — Internal Domain Events
@@ -47,8 +55,32 @@ Source plan: `ROADMAP.md`. This file is updated at the end of every sprint.
 
 ---
 
-**Sprint 3 is complete.** Next up: **Sprint 4 — Inventory Reservation Workflow**
-(read that section in ROADMAP.md first).
+**Sprint 4 is complete.** Next up: **Sprint 5 — Payment Simulation + AI Risk
+Assessment** (read that section in ROADMAP.md first).
+
+Notes carried out of Sprint 4:
+
+* **Reservation uses pessimistic locking, unlike Sprint 2's stock edits.** A
+  reservation spans every line of an order and must be all-or-nothing, so an
+  optimistic conflict would force the whole transaction to be redone and
+  contenders can livelock. `InventoryItemRepository.lockAllByProductVariantIds`
+  and `lockAllByIds` both **order rows by id** — that stable ordering is what
+  stops two multi-line reservations deadlocking, so keep using them rather than
+  loading rows ad hoc.
+* **`OrderStateWriter` exists because of Spring's proxy.** `reserveInventory`
+  must commit a cancellation while the reservation's own transaction rolls back,
+  so the two must be separate transactions. Calling a `@Transactional` method on
+  `this` bypasses the proxy entirely and silently runs with no transaction —
+  that bug was caught by the tests here. Same reason `InventoryStockUpdater` is
+  its own bean.
+* **A line is never split across warehouses.** Each order line is reserved from
+  one warehouse that can cover it in full (the one with the most stock).
+  Splitting means multi-warehouse shipments, which is Sprint 11.
+* Reservations carry `expiresAt` and the `EXPIRED` status, and
+  `ReservationService.findLapsed` finds ones that have run out — but **nothing
+  sweeps them yet**. That is Sprint 17.
+* `ReservationService.confirmForOrder` consumes held stock without returning it
+  to the available pool; Sprint 5 should call it when a payment succeeds.
 
 Notes carried out of Sprint 3:
 

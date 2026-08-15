@@ -3,8 +3,15 @@ package com.ozanalpkaya.fulfillflow.order.application;
 import com.ozanalpkaya.fulfillflow.customer.application.CustomerSummary;
 import com.ozanalpkaya.fulfillflow.customer.application.CustomerService;
 import com.ozanalpkaya.fulfillflow.customer.exception.CustomerNotFoundException;
+import com.ozanalpkaya.fulfillflow.inventory.application.ReservationService;
+import com.ozanalpkaya.fulfillflow.inventory.application.ReserveStockCommand;
+import com.ozanalpkaya.fulfillflow.inventory.application.ReserveStockLine;
+import com.ozanalpkaya.fulfillflow.inventory.exception.InsufficientStockException;
+import com.ozanalpkaya.fulfillflow.inventory.exception.NoInventoryForVariantException;
 import com.ozanalpkaya.fulfillflow.order.domain.Order;
+import com.ozanalpkaya.fulfillflow.order.domain.OrderStatus;
 import com.ozanalpkaya.fulfillflow.order.exception.EmptyOrderException;
+import com.ozanalpkaya.fulfillflow.order.exception.InvalidOrderStatusTransitionException;
 import com.ozanalpkaya.fulfillflow.order.exception.InactiveCustomerException;
 import com.ozanalpkaya.fulfillflow.order.exception.InactiveProductVariantException;
 import com.ozanalpkaya.fulfillflow.order.exception.OrderNotFoundException;
@@ -40,15 +47,21 @@ public class OrderService {
     private final OrderRepository orderRepository;
     private final CustomerService customerService;
     private final ProductService productService;
+    private final ReservationService reservationService;
+    private final OrderStateWriter orderStateWriter;
 
     public OrderService(
             OrderRepository orderRepository,
             CustomerService customerService,
-            ProductService productService
+            ProductService productService,
+            ReservationService reservationService,
+            OrderStateWriter orderStateWriter
     ) {
         this.orderRepository = orderRepository;
         this.customerService = customerService;
         this.productService = productService;
+        this.reservationService = reservationService;
+        this.orderStateWriter = orderStateWriter;
     }
 
     @Transactional
@@ -114,18 +127,73 @@ public class OrderService {
     }
 
     /**
-     * Loads the order with its lines, because the caller renders the full order
-     * afterwards and the collection cannot be fetched once this transaction has
-     * closed.
+     * Reserves stock for the order, then records the outcome on the order.
+     *
+     * <p>Deliberately <strong>not</strong> transactional. On failure the stock
+     * changes must disappear while the cancellation must survive, and a single
+     * transaction cannot do both — the rollback that undoes the reservation
+     * would take the cancellation with it. So each step runs in its own
+     * transaction, and this method sequences them.
+     *
+     * @throws NoInventoryForVariantException if stock is short; the order has
+     *                                        been cancelled by the time it is
+     *                                        thrown
      */
-    @Transactional
+    public Order reserveInventory(UUID orderId) {
+        Order order = getById(orderId);
+
+        requireReservable(order);
+
+        List<ReserveStockLine> lines = order.getItems()
+                .stream()
+                .map(item -> new ReserveStockLine(
+                        item.getProductVariantId(),
+                        item.getQuantity()
+                ))
+                .toList();
+
+        try {
+            reservationService.reserve(
+                    new ReserveStockCommand(orderId, lines)
+            );
+        } catch (NoInventoryForVariantException | InsufficientStockException
+                 shortOfStock) {
+            // Stock is short: the reservation rolled back, so nothing is held.
+            // Cancel in a fresh transaction and let the caller see why.
+            orderStateWriter.cancel(
+                    orderId,
+                    "Insufficient stock: " + shortOfStock.getMessage()
+            );
+
+            throw shortOfStock;
+        }
+
+        return orderStateWriter.transitionTo(
+                orderId,
+                OrderStatus.INVENTORY_RESERVED
+        );
+    }
+
     public Order cancel(UUID orderId, String reason) {
-        Order order = orderRepository.findWithItemsById(orderId)
-                .orElseThrow(() -> new OrderNotFoundException(orderId));
+        return orderStateWriter.cancel(orderId, reason);
+    }
 
-        order.cancel(reason);
+    public Order transitionTo(UUID orderId, OrderStatus target) {
+        return orderStateWriter.transitionTo(orderId, target);
+    }
 
-        return order;
+    private void requireReservable(Order order) {
+        if (order.getItems().isEmpty()) {
+            throw new EmptyOrderException();
+        }
+
+        if (!order.getStatus().canTransitionTo(OrderStatus.INVENTORY_RESERVED)) {
+            throw new InvalidOrderStatusTransitionException(
+                    order.getId(),
+                    order.getStatus(),
+                    OrderStatus.INVENTORY_RESERVED
+            );
+        }
     }
 
     @Transactional(readOnly = true)

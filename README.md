@@ -110,7 +110,8 @@ inventory is a separate step (Sprint 4).
 | `POST` | `/api/orders/{id}/items` | add a product to an order still in `CREATED` |
 | `GET` | `/api/orders/{id}` | order with its line snapshots |
 | `GET` | `/api/orders?customerId=&page=&size=` | a customer's orders, paged |
-| `POST` | `/api/orders/{id}/cancel` | cancel an order |
+| `POST` | `/api/orders/{id}/reserve` | hold stock for the order |
+| `POST` | `/api/orders/{id}/cancel` | cancel an order, releasing any held stock |
 
 ### Price snapshots
 
@@ -146,6 +147,42 @@ invalid transition fails in the domain rather than in a service. `CANCELLED` and
 Other invariants: at least one line; quantity > 0; a variant cannot appear twice
 on one order; all lines share one currency; the customer must be active; and the
 variant must be active *and* belong to an `ACTIVE` product.
+
+## Inventory reservation
+
+Reserving does not move stock out of the warehouse — it moves units from the
+available pool to the reserved pool, so the total held is unchanged:
+
+```text
+available 10, reserved 0
+        │
+        ├── reserve 3   ->  available 7,  reserved 3
+        ├── release 3   ->  available 10, reserved 0   (order cancelled)
+        └── confirm 3   ->  available 7,  reserved 0   (units shipped out)
+```
+
+A reservation covers **every line of an order or none of them**. Availability is
+checked for all lines before any stock moves, so a short line later in the order
+cannot leave earlier ones half-held. If stock is short the order is cancelled and
+the caller gets `409`.
+
+### Why pessimistic locking here, when stock edits use optimistic
+
+| | stock edit (Sprint 2) | reservation (Sprint 4) |
+|---|---|---|
+| Rows touched | one | every line of the order |
+| On conflict | retry that one row | redo the entire transaction |
+| Under contention | one cheap retry | retry storms, possible livelock |
+| Choice | `@Version` + bounded retry | `SELECT … FOR UPDATE` |
+
+Both locking queries **order rows by inventory item id**. Locking several rows in
+one transaction deadlocks if two transactions take them in different orders; a
+single stable ordering means everyone queues the same way. That is what makes
+"two orders, one unit" resolve deterministically to exactly one winner rather
+than "probably one".
+
+Reservations carry an `expiresAt` (`fulfillflow.reservation.ttl`, default 30
+minutes). Sweeping lapsed holds is Sprint 17.
 
 ## Database
 

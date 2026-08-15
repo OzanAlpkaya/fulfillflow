@@ -1,6 +1,9 @@
 package com.ozanalpkaya.fulfillflow.order.application;
 
 import com.ozanalpkaya.fulfillflow.customer.application.CustomerService;
+import com.ozanalpkaya.fulfillflow.inventory.application.ReservationService;
+import com.ozanalpkaya.fulfillflow.inventory.application.ReserveStockCommand;
+import com.ozanalpkaya.fulfillflow.inventory.exception.NoInventoryForVariantException;
 import com.ozanalpkaya.fulfillflow.customer.application.CustomerSummary;
 import com.ozanalpkaya.fulfillflow.customer.exception.CustomerNotFoundException;
 import com.ozanalpkaya.fulfillflow.order.domain.Order;
@@ -9,6 +12,7 @@ import com.ozanalpkaya.fulfillflow.order.exception.DuplicateOrderLineException;
 import com.ozanalpkaya.fulfillflow.order.exception.EmptyOrderException;
 import com.ozanalpkaya.fulfillflow.order.exception.InactiveCustomerException;
 import com.ozanalpkaya.fulfillflow.order.exception.InactiveProductVariantException;
+import com.ozanalpkaya.fulfillflow.order.exception.InvalidOrderStatusTransitionException;
 import com.ozanalpkaya.fulfillflow.order.exception.MixedCurrencyOrderException;
 import com.ozanalpkaya.fulfillflow.order.exception.OrderNotFoundException;
 import com.ozanalpkaya.fulfillflow.order.persistence.OrderRepository;
@@ -19,6 +23,7 @@ import com.ozanalpkaya.fulfillflow.product.exception.ProductVariantNotFoundExcep
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -33,6 +38,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -53,6 +60,12 @@ class OrderServiceTest {
 
     @Mock
     private ProductService productService;
+
+    @Mock
+    private ReservationService reservationService;
+
+    @Mock
+    private OrderStateWriter orderStateWriter;
 
     @InjectMocks
     private OrderService orderService;
@@ -302,20 +315,86 @@ class OrderServiceTest {
     // --- cancel and reads ---------------------------------------------------
 
     @Test
-    void shouldCancelAnOrder() {
-        Order order = Order.create("ORD-000001", CUSTOMER_ID, "TRY");
-        order.addItem(
-                VARIANT_A, "SKU-A", "Product",
-                new BigDecimal("10.00"), "TRY", 1
-        );
+    void shouldCancelThroughTheStateWriterSoItGetsItsOwnTransaction() {
+        UUID orderId = UUID.randomUUID();
+
+        orderService.cancel(orderId, "out of stock");
+
+        verify(orderStateWriter).cancel(orderId, "out of stock");
+    }
+
+    @Test
+    void shouldReserveStockThenMarkTheOrderReserved() {
+        Order order = orderWithOneLine();
 
         when(orderRepository.findWithItemsById(order.getId()))
                 .thenReturn(Optional.of(order));
 
-        Order cancelled = orderService.cancel(order.getId(), "out of stock");
+        orderService.reserveInventory(order.getId());
 
-        assertThat(cancelled.getStatus()).isEqualTo(OrderStatus.CANCELLED);
-        assertThat(cancelled.getCancellationReason()).isEqualTo("out of stock");
+        ArgumentCaptor<ReserveStockCommand> captor =
+                ArgumentCaptor.forClass(ReserveStockCommand.class);
+        verify(reservationService).reserve(captor.capture());
+
+        assertThat(captor.getValue().lines())
+                .singleElement()
+                .satisfies(line -> {
+                    assertThat(line.productVariantId()).isEqualTo(VARIANT_A);
+                    assertThat(line.quantity()).isEqualTo(2);
+                });
+
+        verify(orderStateWriter).transitionTo(
+                order.getId(),
+                OrderStatus.INVENTORY_RESERVED
+        );
+    }
+
+    @Test
+    void shouldCancelTheOrderWhenStockIsShortAndRethrow() {
+        Order order = orderWithOneLine();
+
+        when(orderRepository.findWithItemsById(order.getId()))
+                .thenReturn(Optional.of(order));
+        when(reservationService.reserve(any(ReserveStockCommand.class)))
+                .thenThrow(new NoInventoryForVariantException(VARIANT_A, 2));
+
+        assertThatExceptionOfType(NoInventoryForVariantException.class)
+                .isThrownBy(() ->
+                        orderService.reserveInventory(order.getId())
+                );
+
+        verify(orderStateWriter).cancel(eq(order.getId()), anyString());
+        verify(orderStateWriter, never()).transitionTo(
+                order.getId(),
+                OrderStatus.INVENTORY_RESERVED
+        );
+    }
+
+    @Test
+    void shouldRefuseToReserveAnOrderThatHasAlreadyLeftCreated() {
+        Order order = orderWithOneLine();
+        order.transitionTo(OrderStatus.INVENTORY_RESERVED);
+
+        when(orderRepository.findWithItemsById(order.getId()))
+                .thenReturn(Optional.of(order));
+
+        assertThatExceptionOfType(InvalidOrderStatusTransitionException.class)
+                .isThrownBy(() ->
+                        orderService.reserveInventory(order.getId())
+                );
+
+        verify(reservationService, never())
+                .reserve(any(ReserveStockCommand.class));
+    }
+
+    private Order orderWithOneLine() {
+        Order order = Order.create("ORD-000001", CUSTOMER_ID, "TRY");
+        order.addItem(
+                VARIANT_A, "SKU-A", "Product",
+                new BigDecimal("10.00"), "TRY", 2
+        );
+
+        return order;
     }
 
     @Test
@@ -370,16 +449,6 @@ class OrderServiceTest {
                         unknownId,
                         new CreateOrderLineCommand(VARIANT_A, 1)
                 ));
-    }
-
-    @Test
-    void shouldFailToCancelAnUnknownOrder() {
-        UUID unknownId = UUID.randomUUID();
-        when(orderRepository.findWithItemsById(unknownId))
-                .thenReturn(Optional.empty());
-
-        assertThatExceptionOfType(OrderNotFoundException.class)
-                .isThrownBy(() -> orderService.cancel(unknownId, null));
     }
 
     @Test
