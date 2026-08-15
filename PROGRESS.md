@@ -12,7 +12,15 @@ Source plan: `ROADMAP.md`. This file is updated at the end of every sprint.
   - [x] Unique warehouse-product constraint — tracked per **product variant**, see note below
   - [x] Concurrent update integration test (two simultaneous stock updates)
   - [x] Optimistic locking error handling
-- [ ] **Sprint 3** — Order Creation
+- [x] **Sprint 3** — Order Creation
+  - [x] Order + OrderItem entities, order line keyed on `productVariantId`
+  - [x] Full status set with valid-transition checks (CREATED / INVENTORY_RESERVED / CONFIRMED / CANCELLED / PAYMENT_FAILED / SHIPPED / DELIVERED)
+  - [x] Create an order for a customer, inactive customer rejected
+  - [x] Add products to an order (at creation, and to an order still in `CREATED`)
+  - [x] Inactive product or variant rejected
+  - [x] Price snapshot at order time, verified by integration test
+  - [x] Order total computed server-side, client total never trusted
+  - [x] View an order with its item snapshots; list a customer's orders (paged)
 - [ ] **Sprint 4** — Inventory Reservation Workflow
 - [ ] **Sprint 5** — Payment Simulation + AI Risk Assessment
 - [ ] **Sprint 6** — Idempotency
@@ -39,8 +47,29 @@ Source plan: `ROADMAP.md`. This file is updated at the end of every sprint.
 
 ---
 
-**Sprint 2 is complete.** Next up: **Sprint 3 — Order Creation** (read that
-section in ROADMAP.md first).
+**Sprint 3 is complete.** Next up: **Sprint 4 — Inventory Reservation Workflow**
+(read that section in ROADMAP.md first).
+
+Notes carried out of Sprint 3:
+
+* **Sprint 4 starts from `OrderStatus.CREATED`.** The transition table in
+  `OrderStatus` already allows `CREATED → INVENTORY_RESERVED` and
+  `INVENTORY_RESERVED → CANCELLED`; use `order.transitionTo(...)` rather than
+  adding a second status mechanism. `Order` already carries `@Version`.
+* An order refuses new lines once it leaves `CREATED`
+  (`OrderNotModifiableException`), so reservation cannot change what was ordered.
+* `ProductVariantSummary` now carries `price`, `currency`, `productStatus` and a
+  derived `orderable` flag; `CustomerSummary` is the new customer read model.
+  Other modules should use these rather than the entities.
+* **Sprint 5 will need billing/shipping addresses.** Its risk heuristic includes a
+  "billing/shipping country mismatch" rule, but Sprint 3's entity list is only
+  `Order` and `OrderItem`, so no address columns were added. Sprint 5 needs a
+  migration for them.
+* Two rules were implemented that the plan does not state explicitly, both
+  forced by "the order total is computed server-side": every line of an order
+  must share one currency (`MixedCurrencyOrderException`), and the same variant
+  cannot appear twice on one order (`DuplicateOrderLineException`, matching the
+  Sprint 1 precedent for duplicate SKUs).
 
 Notes carried out of Sprint 2:
 

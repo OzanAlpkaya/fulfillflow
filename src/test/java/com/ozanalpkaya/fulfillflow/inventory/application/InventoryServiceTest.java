@@ -10,6 +10,7 @@ import com.ozanalpkaya.fulfillflow.inventory.persistence.InventoryItemRepository
 import com.ozanalpkaya.fulfillflow.inventory.persistence.InventoryMovementRepository;
 import com.ozanalpkaya.fulfillflow.product.application.ProductService;
 import com.ozanalpkaya.fulfillflow.product.application.ProductVariantSummary;
+import com.ozanalpkaya.fulfillflow.product.domain.ProductStatus;
 import com.ozanalpkaya.fulfillflow.product.exception.ProductVariantNotFoundException;
 import com.ozanalpkaya.fulfillflow.warehouse.application.WarehouseService;
 import com.ozanalpkaya.fulfillflow.warehouse.application.WarehouseSummary;
@@ -24,6 +25,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
+import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -268,6 +270,10 @@ class InventoryServiceTest {
                 UUID.randomUUID(),
                 "SKU-1",
                 "Variant 1",
+                new BigDecimal("199.90"),
+                "TRY",
+                true,
+                ProductStatus.ACTIVE,
                 true
         );
     }
